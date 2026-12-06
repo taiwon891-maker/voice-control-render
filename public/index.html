@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Control Panel (Render)</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 24px;
+    }
+    .box {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: 0;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .status {
+      margin-top: 14px;
+      padding: 12px;
+      background: #0f172a;
+      border-radius: 8px;
+      border-left: 4px solid #38bdf8;
+    }
+    ul {
+      padding-left: 18px;
+      margin-top: 12px;
+    }
+    li {
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Voice Control Command Center</h2>
+    <p>বাংলা বা ইংরেজিতে কমান্ড বলুন (যেমন: "ওয়াইফাই", "ক্যামেরা", "সময়")।</p>
+    <button id="btnSpeak" type="button">কথা বলুন</button>
+
+    <div class="status" id="statusBox">স্ট্যাটাস: প্রস্তুত</div>
+
+    <h3>সাম্প্রতিক কমান্ড লগ</h3>
+    <ul id="logList"></ul>
+  </div>
+
+  <script>
+    const btnSpeak = document.getElementById("btnSpeak");
+    const statusBox = document.getElementById("statusBox");
+    const logList = document.getElementById("logList");
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    async function loadLogs() {
+      const res = await fetch("/api/logs");
+      const data = await res.json();
+      logList.innerHTML = "";
+      (data.logs || []).forEach((item) => {
+        const li = document.createElement("li");
+        li.textContent = `[${item.action}] "${item.transcript}" -> ${item.reply}`;
+        logList.appendChild(li);
+      });
+    }
+
+    async function sendCommand(transcript) {
+      statusBox.textContent = `শোনা হয়েছে: "${transcript}" — প্রসেস হচ্ছে...`;
+      const res = await fetch("/api/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcript, source: "browser-voice" })
+      });
+      const result = await res.json();
+      statusBox.textContent = `অ্যাকশন: ${result.action} | উত্তর: ${result.reply}`;
+      await loadLogs();
+    }
+
+    btnSpeak.addEventListener("click", () => {
+      if (!SpeechRecognition) {
+        statusBox.textContent = "এই ব্রাউজারে Speech Recognition সাপোর্ট নেই (Chrome ব্যবহার করুন)।";
+        return;
+      }
+      const recognition = new SpeechRecognition();
+      recognition.lang = "bn-BD";
+      recognition.interimResults = false;
+
+      statusBox.textContent = "মাইক্রোফোন চালু হয়েছে, কথা বলুন...";
+      recognition.start();
+
+      recognition.onresult = (event) => {
+        const spokenText = event.results[0][0].transcript;
+        sendCommand(spokenText);
+      };
+
+      recognition.onerror = (event) => {
+        statusBox.textContent = `ভয়েস ত্রুটি: ${event.error}`;
+      };
+    });
+
+    loadLogs();
+  </script>
+</body>
+</html>
